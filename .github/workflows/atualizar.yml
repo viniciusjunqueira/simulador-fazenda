@@ -1,0 +1,43 @@
+name: Atualizar cotações
+on:
+  schedule:
+    - cron: "30 11 * * *"   # 08:30 em Brasília
+    - cron: "30 22 * * *"   # 19:30 em Brasília (após o fechamento)
+  workflow_dispatch: {}
+permissions:
+  contents: write
+concurrency: atualizar
+jobs:
+  atualizar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      MERCADO_KEY: ${{ secrets.MERCADO_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Conferir chave
+        run: test -n "$MERCADO_KEY" || { echo "Falta o segredo MERCADO_KEY"; exit 1; }
+      - name: Abrir cotações anteriores
+        run: |
+          if [ -f mercado.enc ]; then
+            base64 -d mercado.enc | openssl enc -d -aes-256-cbc -pbkdf2 -iter 100000 -md sha256 -pass env:MERCADO_KEY > "$RUNNER_TEMP/m.json" || rm -f "$RUNNER_TEMP/m.json"
+          fi
+      - name: Buscar cotações
+        run: python -I scripts/atualizar_mercado.py "$RUNNER_TEMP/m.json"
+      - name: Criptografar e salvar se mudou
+        run: |
+          NOVO=$(sha256sum "$RUNNER_TEMP/m.json" | cut -d' ' -f1)
+          if [ "$NOVO" != "$(cat mercado.sha 2>/dev/null)" ]; then
+            openssl enc -aes-256-cbc -pbkdf2 -iter 100000 -md sha256 -salt -pass env:MERCADO_KEY -in "$RUNNER_TEMP/m.json" | base64 -w0 > mercado.enc
+            echo "$NOVO" > mercado.sha
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add mercado.enc mercado.sha
+            git commit -m "Cotações $(TZ=America/Sao_Paulo date +'%d/%m/%Y %H:%M')"
+            git push
+          else
+            echo "Sem mudanças."
+          fi
