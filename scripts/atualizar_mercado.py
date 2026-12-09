@@ -158,6 +158,7 @@ def main():
     prem = {
         "arrobaHoje": a,
         "desmama_troca": bruto["desmama"]["troca"],
+        "recria_troca": bruto["desmama"]["troca"],
         "garrote_troca": bruto["garrote"]["troca"],
         "boimagro_troca": bruto["boimagro"]["troca"],
     }
